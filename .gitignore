@@ -1,0 +1,51 @@
+# 敏感配置（绝对不提交）
+backend/.env
+backend/test_tts.mp3
+
+# CLAUDE.md 含 SSH 密码，绝对不提交
+CLAUDE.md
+
+# Claude Code 私有配置（与项目代码无关）
+.claude/
+
+# Python 缓存
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# 数据库和用户数据
+backend/data/tourism.db
+backend/data/users.json
+backend/data/knowledge_files/
+
+# 前端依赖（npm install 可重新生成）
+frontend/node_modules/
+
+# 前端构建产物（可重新 build）
+frontend/dist/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 日志
+*.log
+app.log
+
+# 压缩包
+*.zip
+
+# 赛题文档（可选，按需去掉注释）
+# 赛题.docx

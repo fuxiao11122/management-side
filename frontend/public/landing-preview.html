@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>入口页样式预览</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #111; color: #fff; font-family: 'PingFang SC','Microsoft YaHei',sans-serif; }
+
+/* 导航 */
+.nav { display:flex; gap:12px; padding:20px 32px; background:#000; position:sticky; top:0; z-index:99; }
+.nav-btn {
+  padding:8px 20px; border-radius:8px; border:1px solid rgba(255,255,255,0.2);
+  background:transparent; color:rgba(255,255,255,0.6); cursor:pointer; font-size:14px;
+  transition:all .2s;
+}
+.nav-btn.active, .nav-btn:hover { background:rgba(201,168,76,0.2); border-color:#C9A84C; color:#C9A84C; }
+
+.label { font-size:11px; color:rgba(255,255,255,0.3); margin-left:8px; }
+
+/* 预览容器 */
+.preview { display:none; width:100%; height:calc(100vh - 60px); }
+.preview.show { display:block; }
+
+/* ═══════════════ 方案A：全屏两栏 ═══════════════ */
+#optA {
+  display:none; flex-direction:row; height:100%;
+}
+#optA.show { display:flex; }
+
+.half {
+  flex:1; position:relative; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:24px;
+  cursor:pointer; transition:flex .4s ease;
+  overflow:hidden;
+}
+.half:hover { flex:1.15; }
+.half::before {
+  content:''; position:absolute; inset:0;
+  transition:opacity .3s;
+}
+.half-tourist::before {
+  background: linear-gradient(135deg, #1A0A00 0%, #3D1A00 50%, #1A0A00 100%);
+}
+.half-admin::before {
+  background: linear-gradient(135deg, #050A0F 0%, #0A1929 50%, #050A0F 100%);
+}
+.half-divider {
+  width:1px; background:rgba(255,255,255,0.12); flex-shrink:0; position:relative; z-index:1;
+}
+.half-divider::after {
+  content:'OR'; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  background:#111; padding:12px 4px; font-size:11px; color:rgba(255,255,255,0.3);
+  writing-mode:vertical-rl;
+}
+.half-content { position:relative; z-index:1; text-align:center; }
+.half-icon { font-size:64px; margin-bottom:16px; display:block; }
+.half-title { font-size:26px; font-weight:700; margin-bottom:8px; }
+.half-tourist .half-title { color:#C9A84C; }
+.half-admin .half-title { color:#00D4FF; }
+.half-sub { font-size:13px; color:rgba(255,255,255,0.45); margin-bottom:28px; line-height:1.8; }
+.half-btn {
+  padding:12px 36px; border-radius:30px; font-size:15px; font-weight:600;
+  border:none; cursor:pointer; transition:all .2s;
+}
+.half-tourist .half-btn { background:linear-gradient(135deg,#C9A84C,#FFD700); color:#1a0a00; }
+.half-admin .half-btn   { background:linear-gradient(135deg,#0052CC,#00D4FF); color:#fff; }
+.half-tag {
+  position:absolute; top:20px; right:20px; font-size:10px; padding:3px 10px;
+  border-radius:10px; border:1px solid;
+}
+.half-tourist .half-tag { border-color:#C9A84C44; color:#C9A84C; background:rgba(201,168,76,0.1); }
+.half-admin   .half-tag { border-color:#00D4FF44; color:#00D4FF; background:rgba(0,212,255,0.1); }
+
+/* 装饰粒子 */
+.dots {
+  position:absolute; inset:0; overflow:hidden; pointer-events:none;
+}
+.dot {
+  position:absolute; border-radius:50%;
+  animation:float linear infinite;
+}
+.half-tourist .dot { background:rgba(201,168,76,0.15); }
+.half-admin   .dot { background:rgba(0,212,255,0.1); }
+@keyframes float {
+  from { transform:translateY(110%) scale(1); opacity:0; }
+  10%  { opacity:1; }
+  90%  { opacity:0.8; }
+  to   { transform:translateY(-10%) scale(0.6); opacity:0; }
+}
+
+
+/* ═══════════════ 方案B：居中卡片 ═══════════════ */
+#optB {
+  display:none; align-items:center; justify-content:center;
+  height:100%;
+  background: radial-gradient(ellipse at 30% 50%, rgba(201,168,76,0.06), transparent 60%),
+              radial-gradient(ellipse at 70% 50%, rgba(0,212,255,0.05), transparent 60%),
+              #0d0600;
+}
+#optB.show { display:flex; }
+
+.card-wrap { display:flex; gap:28px; align-items:center; }
+
+.entry-card {
+  width:280px; border-radius:20px; padding:40px 32px;
+  border:1px solid rgba(255,255,255,0.1);
+  backdrop-filter:blur(16px);
+  cursor:pointer; transition:all .25s;
+  text-align:center; position:relative; overflow:hidden;
+}
+.entry-card::before {
+  content:''; position:absolute; inset:0; opacity:0; transition:opacity .3s;
+}
+.entry-card:hover { transform:translateY(-6px); border-color:rgba(255,255,255,0.2); }
+.entry-card:hover::before { opacity:1; }
+
+.card-tourist {
+  background:rgba(201,168,76,0.06);
+}
+.card-tourist::before { background:radial-gradient(ellipse at 50% 0%, rgba(201,168,76,0.12), transparent 70%); }
+.card-tourist:hover { box-shadow:0 24px 48px rgba(201,168,76,0.15); border-color:#C9A84C55; }
+
+.card-admin {
+  background:rgba(0,212,255,0.04);
+}
+.card-admin::before { background:radial-gradient(ellipse at 50% 0%, rgba(0,212,255,0.1), transparent 70%); }
+.card-admin:hover { box-shadow:0 24px 48px rgba(0,212,255,0.12); border-color:#00D4FF55; }
+
+.card-icon-wrap {
+  width:72px; height:72px; border-radius:20px; margin:0 auto 20px;
+  display:flex; align-items:center; justify-content:center; font-size:36px;
+}
+.card-tourist .card-icon-wrap { background:rgba(201,168,76,0.15); }
+.card-admin   .card-icon-wrap { background:rgba(0,212,255,0.12); }
+
+.card-title { font-size:20px; font-weight:700; margin-bottom:8px; }
+.card-tourist .card-title { color:#C9A84C; }
+.card-admin   .card-title { color:#00D4FF; }
+
+.card-desc { font-size:13px; color:rgba(255,255,255,0.45); line-height:1.8; margin-bottom:28px; }
+
+.card-features { display:flex; flex-direction:column; gap:8px; margin-bottom:28px; text-align:left; }
+.card-feature { display:flex; align-items:center; gap:8px; font-size:12px; color:rgba(255,255,255,0.6); }
+.feature-dot { width:5px; height:5px; border-radius:50%; flex-shrink:0; }
+.card-tourist .feature-dot { background:#C9A84C; }
+.card-admin   .feature-dot { background:#00D4FF; }
+
+.card-cta {
+  width:100%; padding:12px; border-radius:12px; font-size:14px; font-weight:600;
+  border:none; cursor:pointer; transition:all .2s;
+}
+.card-tourist .card-cta { background:linear-gradient(135deg,#C9A84C,#FFD700); color:#1a0a00; }
+.card-tourist .card-cta:hover { opacity:.9; }
+.card-admin   .card-cta { background:linear-gradient(135deg,#0052CC,#00D4FF); color:#fff; }
+.card-admin   .card-cta:hover { opacity:.9; }
+
+.card-or {
+  font-size:13px; color:rgba(255,255,255,0.2); font-weight:300;
+  letter-spacing:2px;
+}
+
+/* B 顶部标题 */
+.b-header {
+  position:absolute; top:40px; left:50%; transform:translateX(-50%);
+  text-align:center;
+}
+.b-header h1 { font-size:22px; color:#C9A84C; font-weight:700; letter-spacing:3px; margin-bottom:4px; }
+.b-header p  { font-size:12px; color:rgba(255,255,255,0.3); }
+#optB { position:relative; }
+
+
+/* ═══════════════ 方案C：动效欢迎页 ═══════════════ */
+#optC {
+  display:none; flex-direction:column; align-items:center; justify-content:center;
+  height:100%; position:relative; overflow:hidden;
+  background:#0d0600;
+}
+#optC.show { display:flex; }
+
+.c-bg {
+  position:absolute; inset:0;
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(201,168,76,0.1) 0%, transparent 60%),
+    radial-gradient(ellipse at 20% 80%, rgba(139,26,26,0.08) 0%, transparent 50%);
+}
+
+.c-ring {
+  position:absolute; border-radius:50%;
+  border:1px solid rgba(201,168,76,0.08);
+  animation:expand 4s ease-out infinite;
+}
+.c-ring:nth-child(2) { animation-delay:1.3s; }
+.c-ring:nth-child(3) { animation-delay:2.6s; }
+@keyframes expand {
+  from { width:100px; height:100px; opacity:.6; }
+  to   { width:700px; height:700px; opacity:0; }
+}
+
+.c-content { position:relative; z-index:1; text-align:center; }
+.c-icon { font-size:80px; display:block; margin-bottom:24px; animation:iconFloat 3s ease-in-out infinite; }
+@keyframes iconFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+
+.c-title { font-size:36px; font-weight:700; color:#C9A84C; letter-spacing:4px; margin-bottom:8px; }
+.c-subtitle { font-size:14px; color:rgba(255,255,255,0.4); letter-spacing:2px; margin-bottom:12px; }
+.c-divider { width:48px; height:1px; background:rgba(201,168,76,0.4); margin:0 auto 40px; }
+.c-tagline { font-size:13px; color:rgba(255,255,255,0.35); margin-bottom:48px; }
+
+.c-btns { display:flex; gap:20px; }
+.c-btn {
+  padding:14px 40px; border-radius:40px; font-size:15px; font-weight:600;
+  cursor:pointer; border:none; transition:all .25s; position:relative; overflow:hidden;
+}
+.c-btn-tourist {
+  background:linear-gradient(135deg,#C9A84C,#FFD700); color:#1a0a00;
+  box-shadow:0 8px 24px rgba(201,168,76,0.3);
+}
+.c-btn-tourist:hover { transform:translateY(-2px); box-shadow:0 12px 32px rgba(201,168,76,0.4); }
+.c-btn-admin {
+  background:transparent; color:rgba(255,255,255,0.7);
+  border:1px solid rgba(255,255,255,0.2);
+}
+.c-btn-admin:hover { border-color:rgba(255,255,255,0.5); color:#fff; background:rgba(255,255,255,0.06); }
+
+.c-hint { margin-top:20px; font-size:11px; color:rgba(255,255,255,0.2); }
+.c-version { position:absolute; bottom:24px; font-size:11px; color:rgba(255,255,255,0.15); }
+</style>
+</head>
+<body>
+
+<!-- 导航 -->
+<div class="nav">
+  <button class="nav-btn active" onclick="show('A')">方案 A<span class="label">全屏两栏</span></button>
+  <button class="nav-btn" onclick="show('B')">方案 B<span class="label">居中卡片</span></button>
+  <button class="nav-btn" onclick="show('C')">方案 C<span class="label">动效欢迎页</span></button>
+</div>
+
+<!-- ══ 方案A ══ -->
+<div id="optA" class="preview show">
+  <div class="half half-tourist">
+    <div class="dots" id="dotsT"></div>
+    <span class="half-tag">游客入口</span>
+    <div class="half-content">
+      <span class="half-icon">⛩</span>
+      <div class="half-title">智慧导览</div>
+      <div class="half-sub">与AI数字人对话<br>探索景区每一处胜景</div>
+      <button class="half-btn">进入导览</button>
+    </div>
+  </div>
+  <div class="half-divider"></div>
+  <div class="half half-admin">
+    <div class="dots" id="dotsA"></div>
+    <span class="half-tag">管理入口</span>
+    <div class="half-content">
+      <span class="half-icon">⚙️</span>
+      <div class="half-title">管理后台</div>
+      <div class="half-sub">知识库 · 数据大屏<br>数字人形象配置</div>
+      <button class="half-btn">进入管理</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 方案B ══ -->
+<div id="optB" class="preview">
+  <div class="b-header">
+    <h1>灵山胜境 · AI数字人导览</h1>
+    <p>请选择您的身份</p>
+  </div>
+  <div class="card-wrap">
+    <div class="entry-card card-tourist">
+      <div class="card-icon-wrap">⛩</div>
+      <div class="card-title">游客导览</div>
+      <div class="card-desc">与AI数字人互动，获得个性化景区讲解体验</div>
+      <div class="card-features">
+        <div class="card-feature"><div class="feature-dot"></div>智能问答与语音讲解</div>
+        <div class="card-feature"><div class="feature-dot"></div>个性化路线推荐</div>
+        <div class="card-feature"><div class="feature-dot"></div>多模态实时交互</div>
+      </div>
+      <button class="card-cta">开始导览 →</button>
+    </div>
+    <div class="card-or">·</div>
+    <div class="entry-card card-admin">
+      <div class="card-icon-wrap">🛠️</div>
+      <div class="card-title">管理后台</div>
+      <div class="card-desc">配置数字人形象，管理知识库，查看数据报告</div>
+      <div class="card-features">
+        <div class="card-feature"><div class="feature-dot"></div>知识库上传与管理</div>
+        <div class="card-feature"><div class="feature-dot"></div>数据大屏与报告</div>
+        <div class="card-feature"><div class="feature-dot"></div>数字人形象配置</div>
+      </div>
+      <button class="card-cta">进入管理 →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 方案C ══ -->
+<div id="optC" class="preview">
+  <div class="c-bg"></div>
+  <div class="c-ring"></div>
+  <div class="c-ring"></div>
+  <div class="c-ring"></div>
+  <div class="c-content">
+    <span class="c-icon">⛩</span>
+    <div class="c-title">灵山胜境</div>
+    <div class="c-subtitle">智慧景区 · AI数字人导览系统</div>
+    <div class="c-divider"></div>
+    <div class="c-tagline">7×24小时在线 · 多模态智能交互 · 个性化导览体验</div>
+    <div class="c-btns">
+      <button class="c-btn c-btn-tourist">⛩ 游客导览</button>
+      <button class="c-btn c-btn-admin">⚙️ 管理后台</button>
+    </div>
+    <div class="c-hint">游客点击"游客导览" · 管理员点击"管理后台"</div>
+  </div>
+  <div class="c-version">景区AI数字人导览系统 v1.0</div>
+</div>
+
+<script>
+// 导航切换
+function show(id) {
+  document.querySelectorAll('.preview').forEach(el => el.classList.remove('show'))
+  document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'))
+  document.getElementById('opt' + id).classList.add('show')
+  document.querySelectorAll('.nav-btn')[{A:0,B:1,C:2}[id]].classList.add('active')
+}
+
+// 方案A 粒子
+function createDots(containerId, count, sizeRange) {
+  const c = document.getElementById(containerId)
+  if (!c) return
+  for (let i = 0; i < count; i++) {
+    const d = document.createElement('div')
+    d.className = 'dot'
+    const size = sizeRange[0] + Math.random() * (sizeRange[1] - sizeRange[0])
+    d.style.cssText = `
+      width:${size}px; height:${size}px;
+      left:${Math.random()*100}%;
+      animation-duration:${4 + Math.random()*6}s;
+      animation-delay:${-Math.random()*8}s;
+    `
+    c.appendChild(d)
+  }
+}
+createDots('dotsT', 18, [4, 12])
+createDots('dotsA', 18, [3, 10])
+</script>
+</body>
+</html>
