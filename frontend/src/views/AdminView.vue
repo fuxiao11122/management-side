@@ -1,14 +1,31 @@
 <template>
   <div class="admin-layout">
 
+    <!-- ── 顶部导航栏 ── -->
+    <header class="top-nav">
+      <div class="tn-left">
+        <div class="tn-logo" aria-hidden="true">
+          <span class="tn-dot" style="background:#FF6B6B"/>
+          <span class="tn-dot" style="background:#4ECDC4"/>
+          <span class="tn-dot" style="background:#FFE66D"/>
+          <span class="tn-dot" style="background:#A8E6CF"/>
+        </div>
+        <span class="tn-brand">途叨叨</span>
+        <span class="tn-sep">·</span>
+        <span class="tn-scenic">景区管理后台</span>
+      </div>
+      <div class="tn-right">
+
+
+        <span class="tn-clock">{{ tnTime }}</span>
+
+      </div>
+    </header>
+
+
     <!-- ── 左侧导航栏 ── -->
     <aside class="sidebar">
-      <div class="sidebar-logo">
-        <Landmark :size="16" :stroke-width="1.5" class="logo-icon" />
-        <span>景区管理后台</span>
-      </div>
-
-      <nav class="sidebar-nav">
+<nav class="sidebar-nav">
         <button
           v-for="item in navItems" :key="item.key"
           class="nav-item"
@@ -35,6 +52,13 @@
             <LogOut :size="13" :stroke-width="1.5" aria-hidden="true" />
           </button>
         </div>
+        <div class="sidebar-theme-row">
+          <button class="sidebar-theme-btn" @click="toggleTheme">
+            <Sun v-if="sidebarDark" :size="13" :stroke-width="1.5" />
+            <Moon v-else :size="13" :stroke-width="1.5" />
+            <span>{{ sidebarDark ? '浅色模式' : '深色模式' }}</span>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -45,22 +69,84 @@
       <div v-show="activeTab === 'avatar'" class="tab-content">
         <div class="page-header">
           <h2>数字人形象管理</h2>
-          <span class="page-sub">输入形象描述，通过万相AI生成专属数字人形象</span>
+          <span class="page-sub">为「{{ sceneStore.scenicName || '当前景区' }}」挑选形象 · 换装 · 音色 · 背景，实时预览后设为默认</span>
         </div>
 
         <div class="avatar-layout">
-          <!-- 左列：配置 + 生成 -->
+          <!-- 左列：形象库 + 换装 + 音色 + 背景 + AI 生成 -->
           <div class="avatar-col-config">
+            <!-- 形象库 -->
             <div class="card">
-              <div class="card-title">
-                <Wand2 :size="14" :stroke-width="1.5" />自定义形象描述
+              <div class="card-title"><UserCircle :size="14" :stroke-width="1.5" />形象库 · 身份</div>
+              <div class="av-filters">
+                <el-radio-group v-model="avStyle" size="small">
+                  <el-radio-button v-for="s in AV_STYLES" :key="s" :value="s">{{ s }}</el-radio-button>
+                </el-radio-group>
+                <el-radio-group v-model="avGender" size="small">
+                  <el-radio-button value="all">全部</el-radio-button>
+                  <el-radio-button value="female">女</el-radio-button>
+                  <el-radio-button value="male">男</el-radio-button>
+                </el-radio-group>
               </div>
-              <el-input v-model="customPrompt" type="textarea" :rows="4"
-                placeholder="可选：输入外观描述文字（留空使用当前形象默认风格）" />
+              <div class="av-grid">
+                <button v-for="a in shownAvatars" :key="a.id"
+                  :class="['av-card', { sel: a.id === selAvatar, soon: a.coming_soon }]"
+                  :disabled="a.coming_soon" @click="pickAvatar(a)">
+                  <img :src="a.preview" :alt="a.name" loading="lazy" />
+                  <span class="av-name">{{ a.name }}</span>
+                  <span v-if="a.coming_soon" class="av-badge soon">烘录中</span>
+                  <CheckCircle v-else-if="a.id === selAvatar" class="av-check" :size="16" :stroke-width="2" />
+                </button>
+                <p v-if="!shownAvatars.length" class="av-empty">该分类暂无形象</p>
+              </div>
+            </div>
+
+            <!-- 换装衣橱（聚焦甜美脸时出现） -->
+            <div v-if="outfits.length" class="card">
+              <div class="card-title"><Shirt :size="14" :stroke-width="1.5" />换装衣橱 · 同一张脸多套服装</div>
+              <div class="av-wardrobe">
+                <button v-for="o in outfits" :key="o.id"
+                  :class="['wd-card', { sel: o.id === selAvatar }]" @click="pickAvatar(o)">
+                  <img :src="o.preview" :alt="o.outfit || o.name" loading="lazy" />
+                  <span>{{ o.outfit || o.name }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 音色 -->
+            <div class="card">
+              <div class="card-title"><Volume2 :size="14" :stroke-width="1.5" />音色</div>
+              <div class="av-voices">
+                <button v-for="v in voices" :key="v.id"
+                  :class="['vc-card', { sel: v.id === selVoice }]" @click="selVoice = v.id">
+                  <span class="vc-name">{{ v.name }}</span>
+                  <span class="vc-tone">{{ v.tone }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 场景背景 -->
+            <div class="card">
+              <div class="card-title"><Eye :size="14" :stroke-width="1.5" />场景背景</div>
+              <div class="av-bgs">
+                <button v-for="b in backgrounds" :key="b.id"
+                  :class="['bg-card', { sel: b.id === selBg }]" @click="selBg = b.id">
+                  <img v-if="b.preview" :src="b.preview" :alt="b.name" loading="lazy" />
+                  <div v-else class="bg-none">极简灰底</div>
+                  <span>{{ b.name }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- AI 生成专属向导 -->
+            <div class="card">
+              <div class="card-title"><Wand2 :size="14" :stroke-width="1.5" />生成专属向导（通义万相）</div>
+              <el-input v-model="customPrompt" type="textarea" :rows="3"
+                placeholder="描述想要的形象（如：身着唐装的儒雅男导游）。生成后自动烘成可驱动数字人并加入形象库" />
               <button class="primary-btn full-btn mt12" @click="handleGenerate" :disabled="sceneStore.isGeneratingAvatar">
                 <Sparkles v-if="!sceneStore.isGeneratingAvatar" :size="14" :stroke-width="1.5" />
                 <Loader2 v-else :size="14" :stroke-width="1.5" class="spin" />
-                {{ sceneStore.isGeneratingAvatar ? '生成中…' : '通义万相·生成数字人形象' }}
+                {{ sceneStore.isGeneratingAvatar ? '生成中…' : '生成并加入形象库' }}
               </button>
               <div v-if="sceneStore.isGeneratingAvatar" class="progress-wrap">
                 <div class="progress-bar"><div class="progress-fill" :style="{ width: genProgress + '%' }" /></div>
@@ -69,31 +155,24 @@
             </div>
           </div>
 
-          <!-- 右列：预览 -->
+          <!-- 右列：实时预览（9:16 大屏流，与游客 16:9 隔离） -->
           <div class="avatar-col-preview">
             <div class="card avatar-preview-card">
-              <div class="card-title"><Eye :size="14" :stroke-width="1.5" />形象预览</div>
-              <div class="avatar-preview-box" :style="previewBg">
-                <img v-if="sceneStore.avatarImageUrl" :src="sceneStore.avatarImageUrl" class="preview-img" alt="当前数字人形象预览" />
-                <div v-else-if="sceneStore.isGeneratingAvatar" class="preview-empty">
-                  <Loader2 :size="36" :stroke-width="1.5" class="spin" />
-                  <p>正在生成形象…</p>
-                </div>
-                <div v-else class="preview-empty">
-                  <UserCircle :size="44" :stroke-width="0.8" />
-                  <p>暂无形象预览</p>
-                  <span class="preview-hint">在左侧填写描述后点击「生成」</span>
-                </div>
-                <div v-if="sceneStore.avatarImageUrl" class="preview-tag">
-                  <CheckCircle :size="11" :stroke-width="2" />
-                  已生成
-                </div>
+              <div class="card-title"><Eye :size="14" :stroke-width="1.5" />实时预览 · 9:16 大屏流（不打断游客）</div>
+              <div class="avatar-preview-box">
+                <video ref="previewVideoEl" class="preview-video" muted autoplay playsinline />
+                <div v-if="applying" class="preview-applying"><Loader2 :size="26" :stroke-width="1.5" class="spin" /> 换形象中…</div>
               </div>
-              <div v-if="sceneStore.avatarImageUrl" class="preview-actions">
-                <button class="ghost-btn" @click="handleRegenerate">
-                  <RefreshCw :size="13" :stroke-width="1.5" />重新生成
-                </button>
+              <div class="preview-meta">
+                <span>形象：{{ selAvatarName || '—' }}</span>
+                <span>音色：{{ selVoiceName || '—' }}</span>
               </div>
+              <button class="primary-btn full-btn mt12" :disabled="saving || !selAvatar" @click="saveDefault">
+                <Save :size="14" :stroke-width="1.5" /> {{ saving ? '保存中…' : '设为本景区默认' }}
+              </button>
+              <button class="ghost-btn full-btn mt8" @click="reloadPreview">
+                <RefreshCw :size="13" :stroke-width="1.5" /> 重连预览
+              </button>
             </div>
           </div>
         </div>
@@ -420,173 +499,113 @@
       </div>
 
       <!-- ═══ 数据大屏 ═══ -->
-      <div v-show="activeTab === 'dashboard'" class="tab-content">
-        <div class="page-header">
-          <h2>数据大屏</h2>
-          <div class="header-actions">
-            <div class="range-tabs">
-              <button v-for="r in ranges" :key="r.val" class="range-btn"
-                :class="{ active: dashRange === r.val }" @click="dashRange=r.val; refreshDashboard()">
-                {{ r.label }}
-              </button>
+      <Teleport to="body">
+      <div v-show="activeTab === 'dashboard'" class="tab-dashboard-screen">
+
+        <!-- 顶部标题栏 -->
+        <header class="dsh-hd">
+          <div class="dsh-hd-l">
+            <span class="dsh-scenic">{{ sceneStore.scenicName || '景区智能服务' }}</span>
+            <div class="dsh-ranges">
+              <button v-for="r in ranges" :key="r.val"
+                :class="['dsh-rb', { active: dashRange === r.val }]"
+                @click="dashRange=r.val; refreshDashboard()">{{ r.label }}</button>
             </div>
-            <span class="update-time">{{ lastUpdateTime }} 更新</span>
-            <button class="ghost-btn sm" @click="refreshDashboard" :disabled="dashLoading">
-              <RefreshCw :size="12" :stroke-width="1.5" :class="{ spin: dashLoading }" />刷新
+          </div>
+          <div class="dsh-hd-c">
+            <span class="dsh-deco-line"></span>
+            景区智能服务数据大屏
+            <span class="dsh-deco-line dsh-deco-r"></span>
+          </div>
+          <div class="dsh-hd-r">
+            <span class="dsh-hdate">{{ dashDate }}</span>
+            <span class="dsh-htime">{{ dashClock }}</span>
+            <button class="dsh-hbtn" @click="refreshDashboard" :disabled="dashLoading" title="刷新">
+              <RefreshCw :size="12" :class="{ spin: dashLoading }" />
+            </button>
+            <button class="dsh-hbtn dsh-exit" @click="activeTab = 'avatar'" title="退出大屏">
+              <X :size="12" />
             </button>
           </div>
+        </header>
+
+        <!-- 错误提示 -->
+        <div v-if="dashError" class="dsh-error-bar">
+          <AlertCircle :size="13" />&nbsp;数据加载失败，请检查网络连接
+          <button @click="dashError=false; loadDashboard()">重试</button>
         </div>
 
-        <!-- 加载失败提示 -->
-        <div v-if="dashError" class="dash-error-banner">
-          <AlertCircle :size="14" :stroke-width="1.5" />
-          数据加载失败，请检查网络连接或后端服务
-          <button class="ghost-btn sm" style="margin-left:auto" @click="dashError=false; loadDashboard()">重试</button>
-        </div>
+        <!-- 主体布局 -->
+        <div class="dsh-body" :key="chartAnimKey">
 
-        <!-- KPI -->
-        <div class="kpi-row">
-          <div class="kpi-card" v-for="k in kpiList" :key="k.label">
-            <div class="kpi-card-top">
-              <span class="kpi-label">{{ k.label }}</span>
-              <div class="kpi-icon-wrap" :style="{ color: k.color, background: k.color + '18' }">
-                <component :is="k.icon" :size="15" :stroke-width="1.5" />
-              </div>
-            </div>
-            <div class="kpi-value" :style="{ color: k.color }">{{ k.value }}</div>
-            <div v-if="k.trend !== 0" class="kpi-trend" :style="{ color: (k.lowerIsBetter ? k.trend < 0 : k.trend > 0) ? k.color : 'var(--c-red)' }">
-              <TrendingUp v-if="k.trend>0" :size="10" :stroke-width="2" />
-              <TrendingDown v-else :size="10" :stroke-width="2" />
-              {{ Math.abs(k.trend) }}% 较昨日
-            </div>
-            <div v-else class="kpi-trend muted">-- 较昨日</div>
-          </div>
-        </div>
-
-        <!-- 图表区 -->
-        <div class="charts-grid" :key="chartAnimKey">
-          <!-- 趋势柱状图 -->
-          <div class="card chart-card">
-            <div class="card-title"><BarChart2 :size="14" :stroke-width="1.5" />近7日交互量</div>
-            <div class="bar-chart">
-              <div v-for="(b,i) in trendData" :key="i" class="bar-col">
-                <div class="bar-track">
-                  <div class="bar-fill" :style="{ height: (b.count/maxTrend*100)+'%' }" />
-                </div>
-                <span class="bar-day">{{ b.day }}</span>
-                <span class="bar-val">{{ b.count }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 热门问答 -->
-          <div class="card chart-card">
-            <div class="card-title"><MessageSquare :size="14" :stroke-width="1.5" />热门问答 Top 10</div>
-            <div v-if="hotQAList.length" class="hot-list">
-              <div v-for="(q,i) in hotQAList" :key="i" class="hot-item">
-                <span class="hot-rank" :class="i<3 ? 'top':''">{{ i+1 }}</span>
-                <span class="hot-q">{{ q.question }}</span>
-                <div class="hot-bar"><div class="hot-fill" :style="{ width: (hotQAList[0].count ? q.count/hotQAList[0].count*100 : 0)+'%' }" /></div>
-                <span class="hot-n">{{ q.count }}</span>
-              </div>
-            </div>
-            <div v-else class="chart-empty">
-              <MessageSquare :size="22" :stroke-width="1" />
-              <p>暂无热门问答数据</p>
-            </div>
-          </div>
-
-          <!-- 满意度 -->
-          <div class="card chart-card">
-            <div class="card-title"><Star :size="14" :stroke-width="1.5" />游客满意度</div>
-            <div class="sat-wrap">
-              <div class="sat-big">
-                <span class="sat-num">{{ avgSatisfaction || '--' }}</span>
-                <span class="sat-unit" v-if="avgSatisfaction">/ 5.0</span>
-              </div>
-              <div class="star-dist">
-                <div v-for="s in [5,4,3,2,1]" :key="s" class="star-row">
-                  <span class="star-n">{{ s }}</span>
-                  <div class="star-track"><div class="star-fill" :style="{ width: starDist[s]+'%', background: starColor(s) }" /></div>
-                  <span class="star-pct">{{ starDist[s] }}%</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 景点关注度 -->
-          <div class="card chart-card">
-            <div class="card-title"><MapPin :size="14" :stroke-width="1.5" />景点关注度</div>
-            <div v-if="spotAttention.length" class="spot-list">
-              <div v-for="(s,i) in spotAttention" :key="i" class="spot-item">
-                <span class="spot-name">{{ s.name }}</span>
-                <div class="spot-track"><div class="spot-fill" :style="{ width: s.pct+'%', background:`hsl(${30+i*40},65%,52%)` }" /></div>
-                <span class="spot-pct">{{ s.pct }}%</span>
-              </div>
-            </div>
-            <div v-else class="chart-empty">
-              <MapPin :size="22" :stroke-width="1" />
-              <p>暂无景点关注度数据</p>
-            </div>
-          </div>
-
-          <!-- 客群画像 -->
-          <div class="card chart-card">
-            <div class="card-title"><Users :size="14" :stroke-width="1.5" />客群画像</div>
-            <div class="profile-grid">
-              <div class="profile-section">
-                <div class="profile-label">同行类型</div>
-                <div class="spot-list">
-                  <div v-for="(cnt, key) in profileData.group_type" :key="key" class="spot-item">
-                    <span class="spot-name">{{ groupTypeLabel[key] || key }}</span>
-                    <div class="spot-track">
-                      <div class="spot-fill" :style="{ width: (cnt / (Math.max(...Object.values(profileData.group_type)) || 1) * 100) + '%', background: 'var(--c-gold)' }" />
-                    </div>
-                    <span class="spot-pct">{{ cnt }}</span>
+          <!-- 左列 -->
+          <div class="dsh-col">
+            <!-- KPI -->
+            <div class="dsh-panel">
+              <div class="dsh-phd">核心指标</div>
+              <div class="dsh-kpi-grid">
+                <div class="dsh-kpi" v-for="k in kpiList" :key="k.label">
+                  <div class="dsh-kpi-ico" :style="{ color: k.color }">
+                    <component :is="k.icon" :size="18" :stroke-width="1.5" />
                   </div>
-                  <div v-if="!Object.keys(profileData.group_type).length" class="chart-empty-sm">暂无数据</div>
+                  <div class="dsh-kpi-body">
+                    <div class="dsh-kpi-val" :style="{ color: k.color }">{{ k.value }}</div>
+                    <div class="dsh-kpi-lbl">{{ k.label }}</div>
+                  </div>
                 </div>
               </div>
-              <div class="profile-section">
-                <div class="profile-label">语言分布</div>
-                <div class="spot-list">
-                  <div v-for="(cnt, key) in profileData.lang" :key="key" class="spot-item">
-                    <span class="spot-name">{{ key.toUpperCase() }}</span>
-                    <div class="spot-track">
-                      <div class="spot-fill" :style="{ width: (cnt / (Math.max(...Object.values(profileData.lang)) || 1) * 100) + '%', background: 'var(--c-blue)' }" />
-                    </div>
-                    <span class="spot-pct">{{ cnt }}</span>
-                  </div>
-                  <div v-if="!Object.keys(profileData.lang).length" class="chart-empty-sm">暂无数据</div>
+            </div>
+            <!-- 功能使用率 -->
+            <div class="dsh-panel dsh-pf">
+              <div class="dsh-phd">功能使用率
+                <span class="dsh-pmeta">活跃会话 {{ featureData.active_sessions ?? '--' }}</span>
+              </div>
+              <div ref="ecFeatures" class="dsh-ec dsh-ec-sm"></div>
+            </div>
+            <!-- 客群画像 -->
+            <div class="dsh-panel dsh-pf">
+              <div class="dsh-phd">客群画像</div>
+              <div ref="ecProfile" class="dsh-ec dsh-ec-sm"></div>
+            </div>
+          </div>
+
+          <!-- 中列 -->
+          <div class="dsh-col dsh-col-c">
+            <!-- 趋势主图 -->
+            <div class="dsh-panel dsh-pm">
+              <div class="dsh-phd">近7日交互趋势</div>
+              <div ref="ecLine" class="dsh-ec dsh-ec-main"></div>
+            </div>
+            <!-- 情感 + 满意度 -->
+            <div class="dsh-r2">
+              <div class="dsh-panel dsh-pf">
+                <div class="dsh-phd">情感分布</div>
+                <div ref="ecDonut" class="dsh-ec dsh-ec-md"></div>
+              </div>
+              <div class="dsh-panel dsh-pf">
+                <div class="dsh-phd">游客满意度
+                  <span class="dsh-sat-n">{{ avgSatisfaction || '--' }}<small v-if="avgSatisfaction"> /5</small></span>
                 </div>
+                <div ref="ecSat" class="dsh-ec dsh-ec-md"></div>
               </div>
             </div>
           </div>
 
-          <!-- 功能使用率 -->
-          <div class="card chart-card">
-            <div class="card-title"><Activity :size="14" :stroke-width="1.5" />功能使用率</div>
-            <div class="feature-meta">
-              <span>活跃会话 <b>{{ featureData.active_sessions ?? '--' }}</b></span>
-              <span>平均评分 <b>{{ featureData.avg_rating != null ? featureData.avg_rating.toFixed(1) + '分' : '--' }}</b></span>
+          <!-- 右列 -->
+          <div class="dsh-col">
+            <div class="dsh-panel dsh-pf">
+              <div class="dsh-phd">热门话题 Top 5</div>
+              <div ref="ecTopics" class="dsh-ec dsh-ec-lg"></div>
             </div>
-            <div v-if="Object.keys(featureData.feature_open).length" class="spot-list">
-              <div v-for="[key, cnt] in Object.entries(featureData.feature_open).sort((a,b)=>b[1]-a[1]).slice(0,5)" :key="key" class="spot-item">
-                <span class="spot-name">{{ featureLabel[key] || key }}</span>
-                <div class="spot-track">
-                  <div class="spot-fill" :style="{ width: (cnt / (Math.max(...Object.values(featureData.feature_open)) || 1) * 100) + '%', background: 'var(--c-gold)' }" />
-                </div>
-                <span class="spot-pct">{{ cnt }}</span>
-              </div>
-            </div>
-            <div v-else class="chart-empty">
-              <Activity :size="22" :stroke-width="1" />
-              <p>暂无功能使用数据</p>
+            <div class="dsh-panel dsh-pf">
+              <div class="dsh-phd">景点关注度</div>
+              <div ref="ecSpots" class="dsh-ec dsh-ec-lg"></div>
             </div>
           </div>
+
         </div>
       </div>
-
+      </Teleport>
       <!-- ═══ 感受度报告 ═══ -->
       <div v-show="activeTab === 'report'" class="tab-content">
         <div class="page-header">
@@ -775,21 +794,29 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import * as echarts from 'echarts'
 import { useSceneStore } from '@/stores/scene'
 import { useAuthStore } from '@/stores/auth'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import axios from 'axios'
 import {
+  Signal, Home,
   Landmark, MapPin, Wand2, Eye, Users, UserCircle, UserX,
   Upload, UploadCloud, FileText, Search, Settings2, RefreshCw,
   BarChart2, MessageSquare, Star, TrendingUp, TrendingDown,
   Activity, Lightbulb, Check, LogOut,
   CheckCircle, Sparkles, Loader2, AlertCircle,
   HelpCircle, PenLine, Plus, X,
-  Bot, Send, Clock, ChevronRight
+  Bot, Send, Clock, ChevronRight,
+  Shirt, Volume2, Save, Sun, Moon
 } from 'lucide-vue-next'
+import mpegts from 'mpegts.js'
+import {
+  getDigitalHumanPresets, getDigitalHumanConfig, saveDigitalHumanConfig,
+  liveSetAvatar, PORTRAIT_FLV,
+} from '@/api/index'
 
 const sceneStore = useSceneStore()
 const authStore  = useAuthStore()
@@ -797,14 +824,28 @@ const router     = useRouter()
 
 const activeTab   = ref(localStorage.getItem('adminTab') || 'avatar')
 const chartAnimKey = ref(0)
-watch(activeTab, (tab) => {
+watch(activeTab, async (tab) => {
   localStorage.setItem('adminTab', tab)
   if (tab === 'dashboard') {
-    chartAnimKey.value++
-    if (!dashLoaded.value) loadDashboard()
+    chartAnimKey.value++          // key++ 销毁旧 DOM，先清 ECharts 实例
+    Object.values(_ec).forEach(c => c?.dispose())
+    _ec = {}
+    if (!dashLoaded.value) {
+      loadDashboard()
+    } else {
+      await nextTick()            // 等新 DOM 就绪后重绘
+      _ecUpdate()
+    }
   }
   if (tab === 'report') {
     if (!reportLoaded.value) loadReport()
+  }
+  if (tab === 'avatar') {
+    await loadAvatarTab()
+    await nextTick()
+    startPreview()
+  } else {
+    destroyPreview()
   }
 })
 
@@ -817,12 +858,87 @@ const navItems = [
 
 function handleLogout() { authStore.logout(router) }
 
-// ── 形象管理 ─────────────────────────────────
+// ── 形象管理（形象库 + 换装 + 音色 + 背景 + 实时预览 + 设默认）──────────────
+const AV_STYLES = ['推荐', '现代', '古风', '民族']
+const SWEET_BASE = 'female_sweet'
+const SWEET_OUTFITS = ['outfit_qipao', 'outfit_hanfu', 'outfit_blazer', 'outfit_ethnic', 'outfit_vest', 'outfit_coat']
+
+const avatars = ref([]); const voices = ref([]); const backgrounds = ref([])
+const avStyle = ref('推荐'); const avGender = ref('all')
+const selAvatar = ref(''); const selVoice = ref(''); const selBg = ref('')
+const applying = ref(false); const saving = ref(false)
+const previewVideoEl = ref(null); let flvPlayer = null
+
+const identities = computed(() => avatars.value.filter(a => !SWEET_OUTFITS.includes(a.id)))
+const shownAvatars = computed(() => identities.value.filter(a =>
+  (avStyle.value === '推荐' ? a.recommended : a.style === avStyle.value) &&
+  (avGender.value === 'all' || a.gender === avGender.value)))
+const outfits = computed(() => {
+  if (selAvatar.value !== SWEET_BASE && !SWEET_OUTFITS.includes(selAvatar.value)) return []
+  const byId = new Map(avatars.value.map(a => [a.id, a]))
+  return [SWEET_BASE, ...SWEET_OUTFITS].map(id => byId.get(id)).filter(Boolean)
+})
+const selAvatarName = computed(() => avatars.value.find(a => a.id === selAvatar.value)?.name || '')
+const selVoiceName = computed(() => voices.value.find(v => v.id === selVoice.value)?.name || '')
+
+async function loadAvatarTab() {
+  try {
+    const p = await getDigitalHumanPresets()
+    avatars.value = (p.avatars || []).filter(a => !a.legacy)
+    voices.value = p.voices || []
+    backgrounds.value = p.backgrounds || []
+    const cfg = await getDigitalHumanConfig(sceneStore.scenicId)
+    selAvatar.value = cfg.avatar_id || SWEET_BASE
+    selVoice.value = cfg.voice_id || 'voice_gentle_f'
+    selBg.value = cfg.background_id || ''
+  } catch { ElMessage.error('加载形象库失败') }
+}
+
+async function pickAvatar(a) {
+  if (a.coming_soon) return
+  selAvatar.value = a.id
+  applying.value = true
+  const r = await liveSetAvatar(a.id, sceneStore.scenicId, 'portrait')
+  applying.value = false
+  if (!r || !r.ok) ElMessage.warning('预览切换失败（大屏流可能未就绪，点「重连预览」重试）')
+}
+
+async function saveDefault() {
+  if (!selAvatar.value) return
+  saving.value = true
+  try {
+    const av = avatars.value.find(a => a.id === selAvatar.value)
+    const vc = voices.value.find(v => v.id === selVoice.value)
+    const bg = backgrounds.value.find(b => b.id === selBg.value)
+    await saveDigitalHumanConfig({
+      scenic_id: sceneStore.scenicId,
+      avatar_id: selAvatar.value, avatar_name: av?.name || selAvatar.value,
+      voice_id: selVoice.value, voice_name: vc?.name || '',
+      background_id: selBg.value || '', background_name: bg?.name || '',
+    })
+    ElMessage.success(`已设为「${sceneStore.scenicName || sceneStore.scenicId}」默认形象`)
+  } catch { ElMessage.error('保存失败') }
+  finally { saving.value = false }
+}
+
+function startPreview() {
+  if (!previewVideoEl.value || !mpegts.isSupported()) return
+  destroyPreview()
+  try {
+    flvPlayer = mpegts.createPlayer(
+      { type: 'flv', isLive: true, url: PORTRAIT_FLV },
+      { liveBufferLatencyChasing: true, lazyLoad: false })
+    flvPlayer.attachMediaElement(previewVideoEl.value)
+    flvPlayer.load()
+    flvPlayer.play().catch(() => {})
+  } catch {}
+}
+function destroyPreview() { if (flvPlayer) { try { flvPlayer.destroy() } catch {} flvPlayer = null } }
+function reloadPreview() { startPreview() }
+
+// AI 生成专属向导（通义万相）→ 烘录入库（真入库 pipeline 开发中，当前先出预览图）
 const customPrompt = ref('')
 const genProgress  = ref(0)
-
-const previewBg = { background: 'linear-gradient(160deg, #030C1E 0%, #0D2A4A 100%)' }
-
 let progressTimer = null
 async function handleGenerate() {
   genProgress.value = 0
@@ -830,12 +946,10 @@ async function handleGenerate() {
   try {
     await sceneStore.generateAvatar(null, customPrompt.value || null)
     genProgress.value = 100
-    ElMessage.success('数字人形象生成成功！')
-  } catch { ElMessage.error('生成失败，请检查 DashScope API Key') }
+    ElMessage.success('形象已生成（烘录入库链路开发中）')
+  } catch { ElMessage.error('生成失败，请检查 DashScope 余额/Key') }
   finally { clearInterval(progressTimer) }
 }
-
-function handleRegenerate() { sceneStore.avatarImageUrl = ''; handleGenerate() }
 
 // ── 知识库管理 ─────────────────────────────────
 const kbSearch = ref('')
@@ -864,7 +978,7 @@ async function loadKnowledgeDocs() {
   try {
     const params = sceneStore.scenicId ? { scenic_id: sceneStore.scenicId } : {}
     const res = await axios.get('/api/knowledge/docs', { params })
-    if (res.data.code === 0) knowledgeDocs.value = (res.data.data || []).map(fmtDoc)
+    if (res.data.code === 0) knowledgeDocs.value = (res.data.data?.docs || []).map(fmtDoc)
   } catch { /* 后端未启动时静默 */ }
 }
 
@@ -1099,9 +1213,212 @@ const ANALYTICS_BASE = '/cloud'
 
 const dashRange      = ref('today')
 const dashLoading    = ref(false)
+
+// 顶部导航栏
+const tnLang  = ref('zh')
+const tnLangs = [
+  { val: 'zh', label: '中' },
+  { val: 'en', label: 'EN' },
+  { val: 'ja', label: '日' },
+  { val: 'ko', label: '한' },
+]
+const tnTime     = ref('')
+const tnGpsLabel = ref('一般')
+
+let _tnTimer = null
+function _updateTnTime() {
+  const now = new Date()
+  tnTime.value = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0')
+}
+
+// ── ECharts ──────────────────────────────────────────────────────────
+const ecLine     = ref(null)
+const ecDonut    = ref(null)
+const ecSat      = ref(null)
+const ecTopics   = ref(null)
+const ecSpots    = ref(null)
+const ecFeatures = ref(null)
+const ecProfile  = ref(null)
+let _ec = {}
+const EC_COLS = ['#8B5CF6','#22D3EE','#EC4899','#10B981','#F59E0B','#A78BFA','#38BDF8']
+// 霓虹渐变助手（对标深色 CRM 参考图）：gradH 横向、gradV 纵向
+const gradH = (c1, c2) => ({ type:'linear', x:0, y:0, x2:1, y2:0, colorStops:[{offset:0,color:c1},{offset:1,color:c2}] })
+const gradV = (c1, c2) => ({ type:'linear', x:0, y:0, x2:0, y2:1, colorStops:[{offset:0,color:c1},{offset:1,color:c2}] })
+// 每条柱/段的渐变色对（紫/青/粉/绿/琥珀/靛）
+const NEON = [['#7C3AED','#A855F7'],['#0891B2','#22D3EE'],['#BE185D','#EC4899'],['#059669','#34D399'],['#D97706','#FBBF24'],['#4F46E5','#818CF8'],['#0E7490','#38BDF8']]
+const NEON_SOLID = NEON.map(p => p[1])
+
+function _ecInit() {
+  const opt = { renderer: 'canvas' }
+  const map = { line:ecLine, donut:ecDonut, sat:ecSat, topics:ecTopics, spots:ecSpots, features:ecFeatures, profile:ecProfile }
+  for (const [k,r] of Object.entries(map)) {
+    if (!r.value) continue
+    // 若旧实例挂在已分离的 DOM 上，先销毁
+    if (_ec[k] && !document.contains(_ec[k].getDom())) {
+      _ec[k].dispose()
+      delete _ec[k]
+    }
+    if (!_ec[k]) _ec[k] = echarts.init(r.value, null, opt)
+  }
+}
+
+function _ecUpdate() {
+  _ecInit()
+  const EMAP = {
+    positive:'积极',negative:'消极',neutral:'中性',
+    happy:'开心',excited:'兴奋',curious:'好奇',
+    empathetic:'感同身受',apologetic:'歉意',surprised:'惊喜',
+    confused:'困惑',angry:'不满',sad:'失望',fearful:'担忧'
+  }
+  // 主题感知：深色=霓虹渐变，浅色=原版蓝色调（随 <html>.admin-dark 切换）
+  const dark = document.documentElement.classList.contains('admin-dark')
+  const T = dark ? {
+    axis:'#9292B0', split:'rgba(255,255,255,0.06)', axisLine:'rgba(255,255,255,0.10)',
+    tipBg:'#1A1A35', tipBd:'#2A2A48', tipTx:'#ECECF7', ring:'#14142E',
+    line:gradH('#22D3EE','#8B5CF6'), area:gradV('rgba(139,92,246,0.42)','rgba(34,211,238,0.02)'),
+    dot:'#0F0F23', dotBd:'#A78BFA', lineLabel:'#C4B5FD',
+  } : {
+    axis:'#6b7a8d', split:'#f0f4f8', axisLine:'#e0e7ef',
+    tipBg:'#fff', tipBd:'#e5e7eb', tipTx:'#374151', ring:'#fff',
+    line:'#003893', area:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'rgba(0,56,147,0.18)'},{offset:1,color:'rgba(0,56,147,0.01)'}]},
+    dot:'#fff', dotBd:'#003893', lineLabel:'#003893',
+  }
+  const ORIG_SOLID = ['#003893','#1565C0','#2D7A4F','#B45309','#6B7280','#BE3535','#0369a1']
+  const barColor = (i) => dark ? gradH(NEON[i%NEON.length][0], NEON[i%NEON.length][1]) : ORIG_SOLID[i%ORIG_SOLID.length]
+  if (_ec.line) {
+    _ec.line.setOption({
+      grid:{top:28,right:16,bottom:32,left:46},
+      tooltip:{trigger:'axis',backgroundColor:T.tipBg,borderColor:T.tipBd,textStyle:{color:T.tipTx,fontSize:12}},
+      xAxis:{type:'category',data:trendData.value.map(d=>d.day),axisLine:{lineStyle:{color:T.axisLine}},axisLabel:{color:T.axis,fontSize:12},axisTick:{show:false}},
+      yAxis:{type:'value',splitLine:{lineStyle:{color:T.split,type:'dashed'}},axisLabel:{color:T.axis,fontSize:11},minInterval:1},
+      series:[{type:'line',smooth:true,symbol:'circle',symbolSize:7,
+        data:trendData.value.map(d=>d.count),
+        lineStyle:{color:T.line,width:dark?3:2.5,shadowColor:dark?'rgba(139,92,246,0.5)':'transparent',shadowBlur:dark?12:0},
+        itemStyle:{color:T.dot,borderColor:T.dotBd,borderWidth:2.5},
+        areaStyle:{color:T.area},
+        label:{show:true,position:'top',color:T.lineLabel,fontSize:11,fontWeight:600}}]
+    })
+  }
+  if (_ec.donut) {
+    const raw = emotionDist.value.length
+      ? emotionDist.value
+      : [{label:'积极',pct:0,color:'#2D7A4F'},{label:'中性',pct:0,color:'#6B7280'},{label:'消极',pct:0,color:'#BE3535'}]
+    const sorted=[...raw].sort((a,b)=>(b.pct||0)-(a.pct||0))
+    const top5=sorted.slice(0,5)
+    const rest=sorted.slice(5)
+    if(rest.length) top5.push({label:'其他',pct:rest.reduce((s,e)=>s+(e.pct||0),0),color:'#9CA3AF'})
+    const ddata=top5.map((e,i)=>({name:EMAP[e.label]||e.label,value:e.pct||0,
+      itemStyle:{color:barColor(i)}}))
+    _ec.donut.setOption({
+      tooltip:{trigger:'item',formatter:'{b}: {d}%',backgroundColor:T.tipBg,borderColor:T.tipBd,textStyle:{color:T.tipTx}},
+      legend:{orient:'horizontal',bottom:0,left:'center',icon:'circle',
+              itemWidth:8,itemHeight:8,itemGap:8,type:'scroll',pageIconSize:10,
+              textStyle:{color:T.axis,fontSize:11}},
+      series:[{type:'pie',radius:['48%','70%'],center:['50%','42%'],data:ddata,
+               itemStyle:{borderColor:T.ring,borderWidth:2,borderRadius:5},
+               label:{show:false},emphasis:{scale:true,scaleSize:4,label:{show:true,fontSize:13,fontWeight:700,color:T.tipTx}}}]
+    })
+  }
+  if (_ec.sat) {
+    _ec.sat.setOption({
+      grid:{top:6,right:44,bottom:6,left:30,containLabel:false},
+      tooltip:{trigger:'axis'},
+      xAxis:{type:'value',show:false},
+      yAxis:{type:'category',data:['1星','2星','3星','4星','5星'],
+             axisLabel:{color:T.axis,fontSize:11},axisLine:{show:false},axisTick:{show:false}},
+      series:[{type:'bar',barMaxWidth:16,barMinHeight:3,
+        data:[1,2,3,4,5].map(s=>({value:starDist.value[s]||0,
+          itemStyle:{color:dark?(s>=4?gradH('#059669','#34D399'):s===3?gradH('#D97706','#FBBF24'):gradH('#BE185D','#FB7185')):(s>=4?'#2D7A4F':s===3?'#B45309':'#BE3535'),borderRadius:[0,5,5,0]}})),
+        label:{show:true,position:'right',formatter:'{c}%',color:T.axis,fontSize:11}}]
+    })
+  }
+  if (_ec.topics) {
+    const top5=hotQAList.value.slice(0,5)
+    const maxV=Math.max(...top5.map(q=>q.count||0),1)
+    _ec.topics.setOption({
+      grid:{top:4,right:36,bottom:4,left:4,containLabel:true},
+      tooltip:{trigger:'axis'},
+      xAxis:{type:'value',show:false,max:maxV*1.3},
+      yAxis:{type:'category',data:top5.map(q=>{const t=q.question||'';return t.length>8?t.slice(0,8)+'..':t}),
+             axisLabel:{color:T.axis,fontSize:11,width:64,overflow:'truncate'},
+             axisLine:{show:false},axisTick:{show:false},inverse:true},
+      series:[{type:'bar',barMaxWidth:14,barMinHeight:4,
+        data:top5.map((q,i)=>({value:q.count,itemStyle:{color:barColor(i),borderRadius:[0,5,5,0]}})),
+        label:{show:true,position:'right',color:T.axis,fontSize:11}}]
+    })
+  }
+  if (_ec.spots) {
+    const sp=spotAttention.value.slice(0,6)
+    const maxV=Math.max(...sp.map(s=>s.pct||0),1)
+    _ec.spots.setOption({
+      grid:{top:4,right:44,bottom:4,left:4,containLabel:true},
+      tooltip:{trigger:'axis'},
+      xAxis:{type:'value',show:false,max:maxV*1.3},
+      yAxis:{type:'category',data:sp.map(s=>s.name),
+             axisLabel:{color:T.axis,fontSize:11,width:56,overflow:'truncate'},
+             axisLine:{show:false},axisTick:{show:false},inverse:true},
+      series:[{type:'bar',barMaxWidth:14,barMinHeight:4,
+        barCategoryGap:sp.length<=3?'50%':'35%',
+        data:sp.map((s,i)=>({value:s.pct,itemStyle:{color:barColor(i),borderRadius:[0,5,5,0]}})),
+        label:{show:true,position:'right',formatter:'{c}%',color:T.axis,fontSize:11}}]
+    })
+  }
+  if (_ec.features) {
+    const feats=Object.entries(featureData.value.feature_open||{}).sort((a,b)=>b[1]-a[1]).slice(0,5)
+    const maxV=Math.max(...feats.map(([,v])=>v),1)
+    _ec.features.setOption({
+      grid:{top:4,right:36,bottom:4,left:4,containLabel:true},
+      tooltip:{trigger:'axis'},
+      xAxis:{type:'value',show:false,max:maxV*1.3},
+      yAxis:{type:'category',data:feats.map(([k])=>featureLabel[k]||k),
+             axisLabel:{color:T.axis,fontSize:11,width:54,overflow:'truncate'},
+             axisLine:{show:false},axisTick:{show:false},inverse:true},
+      series:[{type:'bar',barMaxWidth:14,barMinHeight:4,
+        data:feats.map(([,v],i)=>({value:v,itemStyle:{color:barColor(i),borderRadius:[0,5,5,0]}})),
+        label:{show:true,position:'right',color:T.axis,fontSize:11}}]
+    })
+  }
+  if (_ec.profile) {
+    const gt=Object.entries(profileData.value.group_type||{})
+    const pdata=gt.length
+      ?gt.map(([k,v],i)=>({name:groupTypeLabel[k]||k,value:v,itemStyle:{color:barColor(i)}}))
+      :[{name:'暂无数据',value:1,itemStyle:{color:dark?'#2A2A48':'#e5e7eb'}}]
+    _ec.profile.setOption({
+      tooltip:{trigger:'item',formatter:gt.length?'{b}: {c} ({d}%)':'{b}',backgroundColor:T.tipBg,borderColor:T.tipBd,textStyle:{color:T.tipTx}},
+      legend:{orient:'horizontal',bottom:0,left:'center',icon:'circle',
+              itemWidth:8,itemHeight:8,itemGap:8,type:'scroll',pageIconSize:10,
+              textStyle:{color:T.axis,fontSize:11}},
+      series:[{type:'pie',radius:['46%','68%'],center:['50%','42%'],data:pdata,
+               itemStyle:{borderColor:T.ring,borderWidth:2,borderRadius:5},
+               label:{show:gt.length>1,position:'outside',fontSize:11,color:T.tipTx,formatter:'{b}\n{d}%'},
+               labelLine:{show:gt.length>1,length:6,length2:4},
+               emphasis:{scale:true,scaleSize:5}}]
+    })
+  }
+}
+
 const dashLoaded     = ref(false)
 const dashError      = ref(false)
 const lastUpdateTime = ref(new Date().toLocaleTimeString('zh-CN'))
+const dashClock = ref('')
+const dashDate  = ref('')
+function _updateClock() {
+  const n = new Date()
+  const hh = String(n.getHours()).padStart(2,'0')
+  const mm = String(n.getMinutes()).padStart(2,'0')
+  const ss = String(n.getSeconds()).padStart(2,'0')
+  dashClock.value = hh + ':' + mm + ':' + ss
+  dashDate.value  = n.getFullYear() + '-' + String(n.getMonth()+1).padStart(2,'0') + '-' + String(n.getDate()).padStart(2,'0')
+}
+_updateClock()
+const sidebarDark = ref(document.documentElement.classList.contains('admin-dark'))
+function toggleTheme() {
+  const next = document.documentElement.classList.contains('admin-dark') ? 'light' : 'dark'
+  localStorage.setItem('admin-theme', next)
+  document.documentElement.classList.toggle('admin-dark', next === 'dark')
+  sidebarDark.value = next === 'dark'
+  window.dispatchEvent(new Event('admin-theme-change'))
+}
 const ranges = [{ val:'today', label:'今日' }, { val:'week', label:'本周' }, { val:'month', label:'本月' }]
 
 const kpiList = ref([
@@ -1160,9 +1477,29 @@ async function loadDashboard() {
     // KPI
     kpiList.value[0].value = overview.visitors?.toLocaleString() ?? '--'
     kpiList.value[1].value = dash.total_conversations?.toLocaleString() ?? '--'
-    const sat = overview.avg_satisfaction ?? sentTrend.overall_satisfaction ?? 0
+    const sat = overview.avg_satisfaction ?? sentTrend?.overall_satisfaction ?? 0
     kpiList.value[2].value = sat ? sat.toFixed(1) + '分' : '--'
     kpiList.value[3].value = overview.avg_stay_hours ? overview.avg_stay_hours.toFixed(1) + 'h' : '--'
+
+    // 较昨日：从 daily_stats 中取今日/昨日数据算涨跌幅
+    if (Array.isArray(dash.daily_stats)) {
+      const todayKey = new Date().toLocaleDateString('sv')
+      const yestKey  = new Date(Date.now() - 86400000).toLocaleDateString('sv')
+      const todayD = dash.daily_stats.find(d => d.date?.slice(0,10) === todayKey)
+      const yestD  = dash.daily_stats.find(d => d.date?.slice(0,10) === yestKey)
+      const pct = (cur, prev) => prev > 0 ? Math.round((cur - prev) / prev * 100) : null
+      if (todayD && yestD) {
+        kpiList.value[0].trend = pct(todayD.sessions      ?? 0, yestD.sessions      ?? 0)
+        kpiList.value[1].trend = pct(todayD.conversations ?? 0, yestD.conversations ?? 0)
+      }
+    }
+    // 满意度昨日对比：sentTrend.trend 最近两天
+    if (Array.isArray(sentTrend?.trend) && sentTrend.trend.length >= 2) {
+      const sorted = [...sentTrend.trend].sort((a,b) => new Date(a.date) - new Date(b.date))
+      const last = sorted.at(-1), prev = sorted.at(-2)
+      if (prev?.happy_ratio && last?.happy_ratio)
+        kpiList.value[2].trend = Math.round((last.happy_ratio - prev.happy_ratio) / prev.happy_ratio * 100)
+    }
 
     // 趋势图（近7日）— 补全缺失天，保证连续7天
     {
@@ -1198,7 +1535,7 @@ async function loadDashboard() {
 
     // 满意度
     avgSatisfaction.value = sat ? parseFloat(sat.toFixed(1)) : 0
-    if (Array.isArray(sentTrend.trend) && sentTrend.trend.length) {
+    if (Array.isArray(sentTrend?.trend) && sentTrend.trend.length) {
       const happyRatios = sentTrend.trend.map(t => t.happy_ratio ?? 0)
       const avgHappy = happyRatios.reduce((a, b) => a + b, 0) / happyRatios.length
       starDist.value = {
@@ -1223,6 +1560,8 @@ async function loadDashboard() {
     if (kpiList.value.every(k => k.value === '--')) dashError.value = true
     else {
       dashLoaded.value = true
+      await nextTick()
+      _ecUpdate()
       if (!reportLoaded.value) loadReport()  // 大屏加载完后台预取报告
     }
   } catch {
@@ -1277,12 +1616,12 @@ async function loadReport() {
   try {
     const [sentTrend, topics, gaps, convs] = await Promise.all([
       safeFetch(`${ANALYTICS_BASE}/analytics/sentiment-trend?scenic_id=${sid}`),
-      safeFetch(`${ANALYTICS_BASE}/analytics/hot-topics?scenic_id=${sid}`),
+      safeFetch(`${ANALYTICS_BASE}/analytics/topic-intents?scenic_id=${sid}&days=30&limit=8`),
       safeFetch(`${ANALYTICS_BASE}/analytics/knowledge-gaps?scenic_id=${sid}`),
       safeFetch(`${ANALYTICS_BASE}/analytics/conversations?scenic_id=${sid}&limit=10`),
     ])
 
-    const trend = sentTrend.trend || []
+    const trend = (sentTrend || {}).trend || []
 
     // 聚合所有天的 emotion_counts
     const totalEmotions = {}
@@ -1297,7 +1636,7 @@ async function loadReport() {
     // 整体正/中/负占比
     const avgHappy = trend.length
       ? trend.reduce((s, d) => s + (d.happy_ratio || 0), 0) / trend.length
-      : (sentTrend.overall_satisfaction || 0)
+      : (sentTrend?.overall_satisfaction || 0)
     const posPct = Math.round(avgHappy * 100)
     const negRaw = totalCount
       ? Object.entries(totalEmotions).filter(([k]) => NEG_EMOTIONS.has(k)).reduce((s, [, v]) => s + v, 0) / totalCount
@@ -1309,7 +1648,7 @@ async function loadReport() {
       { val: posPct + '%', label:'正面情感占比', color:'var(--c-green)' },
       { val: neuPct + '%', label:'中性情感占比', color:'var(--c-amber)' },
       { val: negPct + '%', label:'负面情感占比', color:'var(--c-red)' },
-      { val: (topics.topics || []).length + '个', label:'热门话题数', color:'var(--c-blue)' },
+      { val: (topics?.topics || []).length + '个', label:'热门话题数', color:'var(--c-blue)' },
     ]
 
     // 情感分布
@@ -1334,36 +1673,39 @@ async function loadReport() {
     })
 
     // 热门话题标签云
-    const topicList = topics.topics || []
+    const rawTopics = (topics || {}).topics || []
+    const topicList = rawTopics.map(t => (typeof t === 'string' ? t : t.intent))
+    const maxCount  = Math.max(...rawTopics.map(t => (typeof t === 'object' ? t.count : 1) || 0), 1)
     const step = topicList.length > 1 ? 0.7 / (topicList.length - 1) : 0
     concernTags.value = topicList.map((tag, i) => ({
       tag, weight: Math.max(0.3, 1 - i * step), color: TAG_COLORS[i % TAG_COLORS.length],
     }))
-    topConcerns.value = topicList.slice(0, 5).map((name, i) => ({
-      name, pct: Math.max(10, Math.round(100 / (i + 2))),
+    topConcerns.value = rawTopics.slice(0, 5).map(t => ({
+      name: typeof t === 'string' ? t : t.intent,
+      pct: Math.round(((typeof t === 'object' ? t.count : 1) || 0) / maxCount * 100),
     }))
 
     // 服务优化建议
-    const gapItems = gaps.gaps || []
+    const gapItems = (gaps || {}).gaps || []
     const sugs = gapItems.map(g => ({
       priority: (g.frequency || 0) > 5 ? 'high' : (g.frequency || 0) > 2 ? 'mid' : 'low',
       title: `补充"${g.question}"相关知识`,
       desc: `该问题被提问 ${g.frequency} 次但未得到满意回答，建议补充知识库`,
       impact: Math.min(10, g.frequency || 1),
     }))
-    if ((gaps.unanswered_rate || 0) > 0.1) {
-      sugs.unshift({ priority:'high', title:'提升知识库覆盖率', desc:`当前未解答率 ${Math.round((gaps.unanswered_rate || 0) * 100)}%，建议补充相关文档`, impact: Math.round((gaps.unanswered_rate || 0) * 10) })
+    if ((gaps?.unanswered_rate || 0) > 0.1) {
+      sugs.unshift({ priority:'high', title:'提升知识库覆盖率', desc:`当前未解答率 ${Math.round((gaps?.unanswered_rate || 0) * 100)}%，建议补充相关文档`, impact: Math.round((gaps.unanswered_rate || 0) * 10) })
     }
     if (sugs.length === 0) {
       sugs.push(
-        { priority:'mid', title: topicList[0] ? `完善"${topicList[0]}"相关内容` : '持续更新景区知识库', desc:'该话题为当前热门话题，建议确保知识库内容详尽', impact: 5 },
+        { priority:'mid', title: rawTopics[0] ? `完善"${typeof rawTopics[0]==='string'?rawTopics[0]:rawTopics[0].intent}"相关内容` : '持续更新景区知识库', desc:'该话题为当前热门话题，建议确保知识库内容详尽', impact: 5 },
         { priority:'low', title:'定期更新景区动态', desc:'保持知识库内容时效性，确保游客获取最新信息', impact: 3 },
       )
     }
     serviceSuggestions.value = sugs
 
     // 典型对话摘录
-    const convItems = convs.items || []
+    const convItems = (convs || {}).items || []
     dialogueSamples.value = convItems.map(c => ({
       time: fmtDialogueTime(c.created_at),
       sentiment: EMOTION_SENTIMENT[c.emotion] || 'neutral',
@@ -1383,6 +1725,7 @@ async function loadReport() {
 }
 
 onMounted(() => {
+  setInterval(_updateClock, 1000)
   loadKnowledgeDocs()
   loadFaq()
   loadText()
@@ -1393,7 +1736,16 @@ if (authStore.user?.scenic_spot_id && !sceneStore.scenicName) {
   if (activeTab.value === 'dashboard') loadDashboard()
   else if (activeTab.value === 'report') loadReport()
   else setTimeout(() => { if (!reportLoaded.value) loadReport() }, 3000)
+  if (activeTab.value === 'avatar') {
+    loadAvatarTab().then(() => nextTick()).then(() => startPreview())
+  }
+  // 浅/深模式切换时，echarts 配置随主题变化，需重绘
+  window.addEventListener('admin-theme-change', _onThemeChange)
 })
+
+function _onThemeChange() { nextTick(() => _ecUpdate()) }
+
+onUnmounted(() => { destroyPreview(); window.removeEventListener('admin-theme-change', _onThemeChange) })
 
 async function refreshReport() {
   reportLoaded.value = false
@@ -1502,20 +1854,6 @@ async function sendAiMessage() {
   overflow: hidden;
 }
 
-.sidebar-logo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 20px 18px 17px;
-  border-bottom: 1px solid rgba(255,255,255,0.15);
-  font-size: 14px;
-  font-weight: 700;
-  color: #fff;
-  font-family: var(--font-serif);
-  letter-spacing: 0.01em;
-
-  .logo-icon { color: #97CBE0; flex-shrink: 0; }
-}
 
 .sidebar-nav {
   flex: 1;
@@ -1618,7 +1956,7 @@ async function sendAiMessage() {
 
 .tab-content {
   padding: 32px 36px;
-  max-width: 1200px;
+  max-width: 1240px;
   margin: 0 auto;
   animation: tab-in 0.18s ease-out;
 }
@@ -2710,4 +3048,388 @@ async function sendAiMessage() {
     font-size: 12px;
   }
 }
+
+/* ══ 顶部导航栏 ══ */
+.top-nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 52px;
+  background: #0d1b2e;
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px 0 16px;
+  z-index: 9999;
+  flex-shrink: 0;
+}
+
+.tn-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tn-logo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.5px;
+  width: 18px;
+  height: 18px;
+}
+
+.tn-dot {
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+}
+
+.tn-brand {
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.95);
+  letter-spacing: 0.5px;
+  font-family: var(--font-serif);
+}
+
+.tn-sep {
+  color: rgba(255,255,255,0.3);
+  font-size: 13px;
+  margin: 0 2px;
+}
+
+.tn-scenic {
+  font-size: 13px;
+  color: rgba(255,255,255,0.55);
+  font-weight: 400;
+}
+
+.tn-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tn-lang {
+  display: flex;
+  background: rgba(255,255,255,0.08);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 1px;
+}
+
+.tn-lang-btn {
+  padding: 4px 9px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: rgba(255,255,255,0.5);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition: all 0.15s;
+
+  &.active {
+    background: rgba(255,255,255,0.95);
+    color: #0B1829;
+    font-weight: 700;
+  }
+
+  &:not(.active):hover {
+    color: rgba(255,255,255,0.85);
+    background: rgba(255,255,255,0.12);
+  }
+}
+
+.tn-gps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: rgba(255,255,255,0.5);
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 20px;
+  padding: 4px 10px;
+
+  svg { color: var(--c-gold); }
+}
+
+.tn-clock {
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.85);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+  min-width: 36px;
+  text-align: center;
+}
+
+.tn-return-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 7px;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.8);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition: all 0.15s;
+  white-space: nowrap;
+
+  &:hover {
+    background: rgba(255,255,255,0.12);
+    border-color: rgba(255,255,255,0.3);
+    color: #fff;
+  }
+}
+
+/* 整体下移 52px 避免被顶部栏遮住 */
+.admin-layout {
+  padding-top: 52px !important;
+}
+
+
+/* ══ ECharts dashboard ══════════════════════════════════════════════ */
+.tab-dashboard-screen {
+  position: fixed; inset: 0; z-index: 9999;
+  background: #060d1f;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  background-image:
+    radial-gradient(ellipse 80% 40% at 50% -5%, rgba(0,80,200,0.22), transparent),
+    radial-gradient(ellipse 50% 35% at 100% 105%, rgba(100,0,200,0.13), transparent),
+    radial-gradient(ellipse 40% 30% at 0% 105%, rgba(0,150,200,0.10), transparent);
+}
+.dsh-hd {
+  height: 56px; flex-shrink: 0;
+  display: grid; grid-template-columns: 1fr auto 1fr;
+  align-items: center; padding: 0 20px;
+  background: rgba(0,8,24,0.85);
+  border-bottom: 1px solid rgba(0,200,255,0.18);
+  position: relative;
+}
+.dsh-hd::after {
+  content: "";
+  position: absolute; bottom: 0; left: 10%; right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0,200,255,0.7), transparent);
+}
+.dsh-hd-l { display: flex; align-items: center; gap: 14px; }
+.dsh-scenic { font-size: 12px; color: rgba(0,200,255,0.75); font-weight: 500; }
+.dsh-ranges {
+  display: flex; gap: 1px;
+  background: rgba(0,200,255,0.08);
+  border: 1px solid rgba(0,200,255,0.2);
+  border-radius: 3px; padding: 2px;
+}
+.dsh-rb {
+  padding: 3px 9px; border: none; background: transparent;
+  color: rgba(0,200,255,0.55); font-size: 11px; cursor: pointer;
+  border-radius: 2px; transition: all .12s; font-family: var(--font-sans);
+}
+.dsh-rb.active { background: rgba(0,200,255,0.2); color: #00c8ff; }
+.dsh-rb:hover:not(.active) { color: rgba(0,200,255,0.85); }
+.dsh-hd-c {
+  display: flex; align-items: center; gap: 14px;
+  font-size: 20px; font-weight: 700; color: #e8f4ff;
+  letter-spacing: 0.1em; font-family: var(--font-serif);
+  text-shadow: 0 0 24px rgba(0,200,255,0.55), 0 0 48px rgba(0,120,255,0.3);
+}
+.dsh-deco-line {
+  display: inline-block; width: 36px; height: 2px;
+  background: linear-gradient(90deg, transparent, #00c8ff); border-radius: 1px;
+}
+.dsh-deco-r { background: linear-gradient(90deg, #00c8ff, transparent); }
+.dsh-hd-r { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.dsh-hdate { font-size: 12px; color: rgba(0,200,255,0.65); }
+.dsh-htime { font-size: 17px; font-weight: 700; color: #00c8ff; font-variant-numeric: tabular-nums; letter-spacing: 0.05em; }
+.dsh-hbtn {
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0,200,255,0.06); border: 1px solid rgba(0,200,255,0.22);
+  color: rgba(0,200,255,0.65); border-radius: 3px; cursor: pointer; transition: all .12s;
+}
+.dsh-hbtn:hover { background: rgba(0,200,255,0.16); color: #00c8ff; }
+.dsh-hbtn:disabled { opacity: .4; cursor: not-allowed; }
+.dsh-hbtn.dsh-exit:hover { border-color: rgba(251,113,133,0.5); color: #fb7185; background: rgba(251,113,133,0.08); }
+.dsh-error-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 20px; background: rgba(251,113,133,0.1);
+  border-bottom: 1px solid rgba(251,113,133,0.25);
+  font-size: 12px; color: #fb7185; flex-shrink: 0;
+}
+.dsh-error-bar button {
+  margin-left: auto; background: none; border: 1px solid rgba(251,113,133,0.4);
+  color: #fb7185; padding: 2px 10px; border-radius: 3px; cursor: pointer; font-size: 11px;
+}
+.dsh-body {
+  flex: 1;
+  display: grid; grid-template-columns: 260px 1fr 260px;
+  gap: 10px; padding: 10px 14px 10px;
+  overflow: hidden; min-height: 0;
+}
+.dsh-col { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
+.dsh-col-c { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
+.dsh-panel {
+  background: rgba(0,16,48,0.6);
+  border: 1px solid rgba(0,180,255,0.2);
+  border-radius: 3px; padding: 10px 12px;
+  position: relative; flex-shrink: 0;
+  backdrop-filter: blur(6px);
+}
+.dsh-panel::before {
+  content: "";
+  position: absolute; top: -1px; left: -1px;
+  width: 12px; height: 12px;
+  border-top: 2px solid #00c8ff; border-left: 2px solid #00c8ff;
+}
+.dsh-panel::after {
+  content: "";
+  position: absolute; bottom: -1px; right: -1px;
+  width: 12px; height: 12px;
+  border-bottom: 2px solid #00c8ff; border-right: 2px solid #00c8ff;
+}
+.dsh-pf { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.dsh-pm { flex: 0 0 auto; }
+.dsh-phd {
+  font-size: 12px; font-weight: 600; color: #00c8ff;
+  padding-bottom: 8px; margin-bottom: 6px;
+  border-bottom: 1px solid rgba(0,200,255,0.12);
+  display: flex; align-items: center; gap: 7px; flex-shrink: 0;
+}
+.dsh-phd::before {
+  content: "";
+  width: 3px; height: 12px;
+  background: linear-gradient(180deg, #00c8ff, #7c3aed);
+  border-radius: 2px; flex-shrink: 0;
+  box-shadow: 0 0 6px rgba(0,200,255,0.6);
+}
+.dsh-pmeta { font-size: 10px; color: rgba(255,255,255,0.35); margin-left: auto; font-weight: 400; }
+.dsh-sat-n { margin-left: auto; font-size: 18px; font-weight: 700; color: #a78bfa; }
+.dsh-sat-n small { font-size: 11px; color: rgba(255,255,255,0.4); }
+.dsh-ec { width: 100%; }
+.dsh-ec-main { height: 27vh; }
+.dsh-ec-md   { height: 100%; min-height: 120px; }
+.dsh-ec-sm   { height: 100%; min-height: 100px; }
+.dsh-ec-lg   { height: 100%; min-height: 130px; }
+.dsh-pm { height: calc(52% - 8px); }
+.dsh-r2 {
+  flex: 1; display: grid; grid-template-columns: 1fr 1fr;
+  gap: 8px; min-height: 0;
+}
+.dsh-r2 .dsh-panel { flex: 1; display: flex; flex-direction: column; }
+.dsh-kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dsh-kpi {
+  background: rgba(0,30,70,0.6);
+  border: 1px solid rgba(0,180,255,0.12);
+  border-radius: 3px; padding: 8px 10px;
+  display: flex; align-items: center; gap: 8px;
+}
+.dsh-kpi-ico { flex-shrink: 0; }
+.dsh-kpi-body { flex: 1; min-width: 0; }
+.dsh-kpi-val { font-size: 16px; font-weight: 700; line-height: 1.2; }
+.dsh-kpi-lbl { font-size: 9px; color: rgba(255,255,255,0.45); margin-top: 2px; }
+.sidebar-theme-row {
+  padding: 8px 8px 4px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+  margin-top: 4px;
+}
+.sidebar-theme-btn {
+  width: 100%; display: flex; align-items: center; gap: 7px;
+  padding: 7px 10px; border-radius: 6px; border: none; cursor: pointer;
+  font-size: 12px; font-family: var(--font-sans);
+  color: var(--c-ink-3); background: transparent;
+  transition: background .12s, color .12s;
+}
+.sidebar-theme-btn:hover { background: var(--c-paper-2); color: var(--c-ink); }
+.sat-score {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 2px 0;
+}
+.sat-num-big {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--c-gold);
+  font-variant-numeric: tabular-nums;
+}
+.sat-unit-sm { font-size: 12px; color: var(--c-ink-4); }
+.feature-meta-sm {
+  font-size: 11px;
+  color: var(--c-ink-4);
+  margin-bottom: 4px;
+}
+.feature-meta-sm b { color: var(--c-ink-2); font-weight: 600; }
+
+/* ── 形象管理·配置台 ── */
+.full-btn { width: 100%; justify-content: center; }
+.mt8 { margin-top: 8px; }
+
+.av-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.av-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.av-card {
+  position: relative; border: 1px solid var(--c-border); border-radius: var(--radius-sm);
+  overflow: hidden; background: rgba(255,255,255,0.03); cursor: pointer; padding: 0;
+  transition: border-color .2s, transform .1s;
+  img { width: 100%; aspect-ratio: 4/5; object-fit: cover; object-position: top; display: block; }
+  .av-name { display: block; font-size: 11px; font-weight: 500; color: var(--c-ink-2);
+    padding: 4px 5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  &:hover { border-color: var(--c-gold-bdr); }
+  &.sel { border-color: var(--c-gold); box-shadow: 0 0 0 1px var(--c-gold); }
+  &.soon { opacity: .55; cursor: not-allowed; img { filter: grayscale(.4); } }
+  &:active:not(.soon) { transform: scale(.97); }
+  .av-check { position: absolute; top: 4px; right: 4px; color: var(--c-gold);
+    background: rgba(0,0,0,.4); border-radius: 50%; }
+  .av-badge.soon { position: absolute; top: 4px; left: 4px; font-size: 9px;
+    background: rgba(0,0,0,.55); color: rgba(255,255,255,.8); padding: 1px 5px; border-radius: 8px; }
+}
+.av-empty { grid-column: 1/-1; text-align: center; font-size: 12px; color: var(--c-ink-4); padding: 16px 0; }
+
+.av-wardrobe { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.wd-card {
+  flex: 0 0 64px; border: 1px solid var(--c-border); border-radius: var(--radius-sm);
+  overflow: hidden; background: rgba(255,255,255,0.03); cursor: pointer; padding: 0;
+  img { width: 64px; height: 80px; object-fit: cover; object-position: top; display: block; }
+  span { display: block; font-size: 10px; color: var(--c-ink-2); padding: 3px;
+    text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  &.sel { border-color: var(--c-gold); box-shadow: 0 0 0 1px var(--c-gold); }
+}
+
+.av-voices { display: flex; flex-direction: column; gap: 6px; }
+.vc-card {
+  display: flex; align-items: baseline; gap: 8px; text-align: left;
+  border: 1px solid var(--c-border); border-radius: var(--radius-sm);
+  background: rgba(255,255,255,0.03); cursor: pointer; padding: 8px 10px;
+  .vc-name { font-size: 13px; font-weight: 600; color: var(--c-ink-2); flex-shrink: 0; }
+  .vc-tone { font-size: 11px; color: var(--c-ink-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &.sel { border-color: var(--c-gold); background: rgba(212,160,80,0.08); }
+}
+
+.av-bgs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bg-card {
+  border: 1px solid var(--c-border); border-radius: var(--radius-sm); overflow: hidden;
+  background: rgba(255,255,255,0.03); cursor: pointer; padding: 0;
+  img { width: 100%; height: 46px; object-fit: cover; display: block; }
+  .bg-none { height: 46px; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: var(--c-ink-4); }
+  span { display: block; font-size: 10px; color: var(--c-ink-2); padding: 3px;
+    text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  &.sel { border-color: var(--c-gold); box-shadow: 0 0 0 1px var(--c-gold); }
+}
+
+.preview-video { width: 100%; height: 100%; object-fit: contain; background: #05060a; }
+.preview-applying {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: rgba(0,0,0,.45); color: #fff; font-size: 13px;
+}
+.preview-meta { display: flex; gap: 16px; font-size: 12px; color: var(--c-ink-4); margin-bottom: 4px; }
+
 </style>

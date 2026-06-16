@@ -3,7 +3,8 @@
  * Base URL: http://116.62.136.211:8000（通过 vite proxy /cloud 转发）
  */
 
-const CLOUD_BASE = '/cloud'
+// 直连桥接公网 /rag（CORS 全开，与服务来源无关：:8443/admin 下、:6008 下、dev 下都通）
+const CLOUD_BASE = 'https://u891802-x4xd-7f8146e7.bjb2.seetacloud.com:8443/rag'
 
 /**
  * 流式对话（SSE）
@@ -225,4 +226,24 @@ export async function updateScenicTheme(payload) {
     body: JSON.stringify(payload),
   })
   return res.json()
+}
+
+// ── 桥接（数字人直播 / 热拔插）直连公网：CORS 全开，dev/prod 通用，无需后端代理 ──
+const BRIDGE = 'https://u891802-x4xd-7f8146e7.bjb2.seetacloud.com:8443'
+// 管理端预览用 9:16 大屏流（与游客 16:9 主流隔离：换形象不打断游客）
+export const PORTRAIT_FLV = `${BRIDGE}/stream_portrait.flv`
+
+/**
+ * 热拔插换形象：让正在直播的数字人当场换形象（~1s，不重连）。见 API_DOC 4.7。
+ * screen='portrait' → 9:16 大屏流(8011)，与游客 16:9 主流隔离。
+ */
+export async function liveSetAvatar(avatarId, scenicId = 'lingshan', screen = 'portrait') {
+  try {
+    const res = await fetch(`${BRIDGE}/live/avatar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ avatar_id: avatarId, scenic_id: scenicId, sessionid: '0', screen }),
+    })
+    return res.json()
+  } catch (e) { return { ok: false, error: String(e) } }
 }
